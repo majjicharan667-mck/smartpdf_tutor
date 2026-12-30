@@ -1,3 +1,6 @@
+Vachindi bro 🔥 Nenu nee old code lone `make_important` fix chesa, migatha code motham same.
+
+VS Code lo *Ctrl + A* kotti motham select chey, delete chey, ee total code paste chesi *Ctrl + S* kotu bro.
 import streamlit as st
 import random
 import re
@@ -10,7 +13,7 @@ import fitz
 from PIL import Image
 import numpy as np
 
-st.set_page_config(page_title="SmartPDF Tutor", page_icon="📚", layout="wide")
+st.set_page_config(page_title="SmartPDF Tutor 3.0", page_icon="📚", layout="wide")
 
 defaults = {
     "chunks": [], "file_names": [], "chat": [], "quiz": [],
@@ -123,22 +126,63 @@ def make_summary(n=10):
     return ranked[:n]
 
 def make_important():
-    sentences = [s for s, _, _ in get_sentences() if 8 < len(s.split()) < 35]
-    two, five, ten = [], [], []
-    for s in sentences:
+    bad = ["copyright", "acm", "categories and subject", "general terms",
+           "keywords", "permission", "references", "figure", "table",
+           "http", "www", "isbn", "doi"]
+    start_bad = {"then", "thus", "hence", "however", "therefore", "it",
+                 "this", "that", "these", "those", "there", "in", "on",
+                 "for", "as", "a", "an", "the", "we", "they", "he", "she"}
+    topics = []
+
+    def add_topic(t):
+        t = clean(t).strip(" .,;:()[]")
+        words = t.split()
+        while words and words[0].lower() in start_bad:
+            words = words[1:]
+        t = " ".join(words[-4:])
+        if t and 1 <= len(t.split()) <= 4 and t.lower() not in [x.lower() for x in topics]:
+            if t.split()[0].lower() not in start_bad and any(c.isalpha() for c in t):
+                topics.append(t)
+
+    sentences = []
+    for s, _, _ in get_sentences():
+        s = clean(s)
         low = s.lower()
-        if any(k in low for k in ["is called", "known as", "refers to", "is defined"]):
-            term = " ".join(s.split()[:4]).strip(".,")
-            two.append(f"What is {term}?")
-        elif any(k in low for k in ["advantage", "disadvantage", "types", "difference", "process", "steps"]):
-            ten.append(f"Explain in detail: {s}")
-        elif any(k in low for k in ["function", "example", "important", "because", "used for"]):
-            five.append(f"Explain: {s}")
-    return {
-        "2 Marks": list(dict.fromkeys(two))[:5],
-        "5 Marks": list(dict.fromkeys(five))[:5],
-        "10 Marks": list(dict.fromkeys(ten))[:5],
-    }
+        if len(s.split()) < 6 or any(b in low for b in bad):
+            continue
+        if sum(c.isdigit() for c in s) > 4:
+            continue
+        sentences.append(s)
+
+        for pat in [" is called ", " is known as ", " refers to ",
+                    " is defined as ", " is a ", " is an ", " is the "]:
+            if pat in low:
+                add_topic(s[:low.index(pat)])
+                break
+
+        words = [w.strip(".,;:()[]") for w in s.split()]
+        for i in range(1, len(words)):
+            if words[i][:1].isupper() and words[i].isalpha() and len(words[i]) > 2:
+                t = words[i]
+                if i + 1 < len(words) and words[i + 1][:1].isupper() and words[i + 1].isalpha():
+                    t += " " + words[i + 1]
+                add_topic(t)
+
+    if len(topics) < 15:
+        for t in key_terms(" ".join(sentences), 20):
+            add_topic(t)
+
+    topics = topics[:15]
+    two = [f"What is {t}?" for t in topics[:5]]
+    five = [f"Explain {t} with an example." for t in topics[5:10]]
+    ten = [f"Explain {t} in detail." for t in topics[10:15]]
+
+    if len(five) < 5:
+        five += [f"Explain {t} with an example." for t in topics[:5 - len(five)]]
+    if len(ten) < 5:
+        ten += [f"Explain {t} in detail." for t in topics[:5 - len(ten)]]
+
+    return {"2 Marks": two[:5], "5 Marks": five[:5], "10 Marks": ten[:5]}
 
 def generate_quiz(n=5):
     sentences = [s for s, _, _ in get_sentences()]
@@ -160,7 +204,7 @@ def generate_quiz(n=5):
         quiz.append({"question": s.replace(answer, "______", 1), "options": options, "answer": answer})
     return quiz
 
-st.sidebar.title("📚 SmartPDF Tutor ")
+st.sidebar.title("📚 SmartPDF Tutor 3.0")
 uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True)
 
 if uploaded_files:
@@ -266,3 +310,4 @@ else:
                     st.write(f"**Q{i}.** {q}")
             else:
                 st.info(f"No {marks} questions found in this PDF.")
+Paste chesaka red lines emaina vachaya bro?
