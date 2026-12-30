@@ -1,4 +1,3 @@
-
 import streamlit as st
 import random
 import re
@@ -17,7 +16,8 @@ defaults = {
     "chunks": [], "file_names": [], "chat": [], "quiz": [],
     "quiz_submitted": False, "questions_asked": 0,
     "quizzes_taken": 0, "total_score": 0, "total_questions": 0,
-    "score_history": [], "summary": [], "important": {}
+    "score_history": [], "summary": [], "important": {},
+    "pdfs": {}, "current_pdf": None, "deleted_names": [],
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -49,7 +49,6 @@ def extract_pdf(file):
     for pno, page in enumerate(doc, 1):
         text = clean(page.get_text())
         if len(text) < 50:
-            #st.info(f"Handwritten / scanned page {pno} OCR chestunna...")
             pix = page.get_pixmap(dpi=200)
             img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
             result, _ = get_ocr()(np.array(img))
@@ -151,13 +150,11 @@ def make_important():
         if sum(c.isdigit() for c in s) > 4:
             continue
         sentences.append(s)
-
         for pat in [" is called ", " is known as ", " refers to ",
                     " is defined as ", " is a ", " is an ", " is the "]:
             if pat in low:
                 add_topic(s[:low.index(pat)])
                 break
-
         words = [w.strip(".,;:()[]") for w in s.split()]
         for i in range(1, len(words)):
             if words[i][:1].isupper() and words[i].isalpha() and len(words[i]) > 2:
@@ -174,12 +171,10 @@ def make_important():
     two = [f"What is {t}?" for t in topics[:5]]
     five = [f"Explain {t} with an example." for t in topics[5:10]]
     ten = [f"Explain {t} in detail." for t in topics[10:15]]
-
     if len(five) < 5:
         five += [f"Explain {t} with an example." for t in topics[:5 - len(five)]]
     if len(ten) < 5:
         ten += [f"Explain {t} in detail." for t in topics[:5 - len(ten)]]
-
     return {"2 Marks": two[:5], "5 Marks": five[:5], "10 Marks": ten[:5]}
 
 def generate_quiz(n=5):
@@ -202,36 +197,84 @@ def generate_quiz(n=5):
         quiz.append({"question": s.replace(answer, "______", 1), "options": options, "answer": answer})
     return quiz
 
+KEYS = ["chunks", "file_names", "chat", "quiz", "quiz_submitted",
+        "questions_asked", "quizzes_taken", "total_score",
+        "total_questions", "score_history", "summary", "important"]
+
+def new_pdf_data(name, chunks):
+    return {"chunks": chunks, "file_names": [name], "chat": [], "quiz": [],
+            "quiz_submitted": False, "questions_asked": 0, "quizzes_taken": 0,
+            "total_score": 0, "total_questions": 0, "score_history": [],
+            "summary": [], "important": {}}
+
+def save_current():
+    n = st.session_state.current_pdf
+    if n in st.session_state.pdfs:
+        st.session_state.pdfs[n] = {k: st.session_state[k] for k in KEYS}
+
+def load_pdf(name):
+    save_current()
+    st.session_state.current_pdf = name
+    for k in KEYS:
+        st.session_state[k] = st.session_state.pdfs[name][k]
+
+def clear_current():
+    st.session_state.current_pdf = None
+    for k, v in new_pdf_data("", []).items():
+        st.session_state[k] = v
+    st.session_state.file_names = []
+
 st.sidebar.title("📚 SmartPDF Tutor ")
-uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True, key=f"up{st.session_state.get('up_key',0)}")
-if st.sidebar.button("🗑️ Delete File"): st.session_state.up_key=st.session_state.get('up_key',0)+1; st.session_state.chunks=[]; st.session_state.file_names=[]; st.session_state.chat=[]; st.session_state.quiz=[]; st.session_state.summary=[]; st.session_state.important={}; st.rerun()
+uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True)
 
 if uploaded_files:
     names = [f.name for f in uploaded_files]
-    if names != st.session_state.file_names:
-        all_chunks = []
-        for f in uploaded_files:
-            all_chunks += extract_pdf(f)
-        st.session_state.chunks = all_chunks
-        st.session_state.file_names = names
-        st.session_state.chat, st.session_state.quiz = [], []
-        st.session_state.summary, st.session_state.important = [], {}
-        st.sidebar.success(f"{len(names)} PDF(s) processed. {len(all_chunks)} sections found.")
+    st.session_state.deleted_names = [d for d in st.session_state.deleted_names if d in names]
+    for f in uploaded_files:
+        if f.name not in st.session_state.pdfs and f.name not in st.session_state.deleted_names:
+            c = extract_pdf(f)
+            st.session_state.pdfs[f.name] = new_pdf_data(f.name, c)
+            st.sidebar.success(f"{f.name}: {len(c)} sections found.")
+    for n in list(st.session_state.pdfs):
+        if n not in names:
+            del st.session_state.pdfs[n]
+    if st.session_state.pdfs and st.session_state.current_pdf not in st.session_state.pdfs:
+        load_pdf(list(st.session_state.pdfs)[0])
+    if not st.session_state.pdfs:
+        clear_current()
 
-if st.session_state.file_names:
-    st.sidebar.write("**Uploaded:**")
-    for n in st.session_state.file_names:
-        st.sidebar.write(f"- {n}")
+if st.session_state.pdfs:
+    sel = st.sidebar.radio("📕 Select PDF", list(st.session_state.pdfs),
+                           index=list(st.session_state.pdfs).index(st.session_state.current_pdf))
+    if sel != st.session_state.current_pdf:
+        load_pdf(sel)
+        st.rerun()
+    if st.sidebar.button("🗑️ Delete This PDF"):
+        st.session_state.deleted_names.append(st.session_state.current_pdf)
+        del st.session_state.pdfs[st.session_state.current_pdf]
+        st.session_state.current_pdf = None
+        if st.session_state.pdfs:
+            load_pdf(list(st.session_state.pdfs)[0])
+        else:
+            clear_current()
+        st.rerun()
+    if st.sidebar.button("🗑️ Delete All Files"):
+        st.session_state.deleted_names += list(st.session_state.pdfs)
+        st.session_state.pdfs = {}
+        clear_current()
+        st.rerun()
 
 page = st.sidebar.radio("Menu", ["🎓 Student Dashboard", "🤖 AI Chatbot", "📝 Quiz & Tests", "📄 Summary & Important Questions", "🎤 Viva Questions"])
 has_doc = len(st.session_state.chunks) > 0
+if st.session_state.current_pdf:
+    st.caption(f"📕 Current PDF: {st.session_state.current_pdf}")
 
 if page == "🎓 Student Dashboard":
     st.title("🎓 Student Dashboard")
     if not has_doc:
         st.info("Please upload a PDF from the left sidebar to get started.")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("PDFs Uploaded", len(st.session_state.file_names))
+    c1.metric("PDFs Uploaded", len(st.session_state.pdfs))
     c2.metric("Knowledge Sections", len(st.session_state.chunks))
     c3.metric("Questions Asked", st.session_state.questions_asked)
     avg = round(st.session_state.total_score / st.session_state.total_questions * 100) if st.session_state.total_questions else 0
@@ -256,6 +299,7 @@ elif page == "🤖 AI Chatbot":
             st.session_state.chat.append({"role": "user", "content": question})
             st.session_state.chat.append({"role": "assistant", "content": make_answer(question)})
             st.session_state.questions_asked += 1
+            save_current()
             st.rerun()
 
 elif page == "📝 Quiz & Tests":
@@ -267,12 +311,13 @@ elif page == "📝 Quiz & Tests":
         if st.button("Generate Test"):
             st.session_state.quiz = generate_quiz(n)
             st.session_state.quiz_submitted = False
+            save_current()
         if st.session_state.quiz:
             with st.form("quiz_form"):
                 answers = []
                 for i, q in enumerate(st.session_state.quiz):
                     st.write(f"**Q{i+1}.** {q['question']}")
-                    answers.append(st.radio("Select answer", q["options"], key=f"q_{i}"))
+                    answers.append(st.radio("Select answer", q["options"], key=f"{st.session_state.current_pdf}_q_{i}"))
                 submitted = st.form_submit_button("Submit Test")
             if submitted and not st.session_state.quiz_submitted:
                 score = sum(1 for a, q in zip(answers, st.session_state.quiz) if a == q["answer"])
@@ -282,6 +327,7 @@ elif page == "📝 Quiz & Tests":
                 st.session_state.total_score += score
                 st.session_state.total_questions += total
                 st.session_state.score_history.append(round(score / total * 100))
+                save_current()
                 st.success(f"🎉 Your Score: {score}/{total}")
                 for i, (a, q) in enumerate(zip(answers, st.session_state.quiz), 1):
                     st.write(f"✅ Q{i} correct" if a == q["answer"] else f"❌ Q{i} wrong. Correct answer: **{q['answer']}**")
@@ -293,6 +339,7 @@ elif page == "📄 Summary & Important Questions":
     else:
         if st.button("Generate Summary"):
             st.session_state.summary = make_summary()
+            save_current()
         if st.session_state.summary:
             st.write("### Document Summary")
             for _, s, page_no, source in st.session_state.summary:
@@ -302,6 +349,7 @@ elif page == "📄 Summary & Important Questions":
             st.write("**Important Keywords:** " + ", ".join(terms))
         if st.button("Important Questions"):
             st.session_state.important = make_important()
+            save_current()
         for marks, questions in st.session_state.important.items():
             st.write(f"### {marks} Questions")
             if questions:
@@ -310,12 +358,8 @@ elif page == "📄 Summary & Important Questions":
             else:
                 st.info(f"No {marks} questions found in this PDF.")
 
-
-
 else:
     st.title("🎤 Viva Questions")
-
-    
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
@@ -328,3 +372,5 @@ else:
                 st.write(f"**Q{i}.** {q}")
                 with st.expander("Show Answer"):
                     st.markdown(make_answer(q)[:350])
+
+save_current()
