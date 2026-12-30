@@ -5,7 +5,7 @@ from PyPDF2 import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
-st.set_page_config(page_title="SmartPDF Tutor 2.0", page_icon="📚", layout="wide")
+st.set_page_config(page_title="SmartPDF Tutor", page_icon="📚", layout="wide")
 
 # ---------- Session State ----------
 defaults = {
