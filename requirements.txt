@@ -3,5 +3,6 @@ PyPDF2
 scikit-learn
 PyMuPDF
 rapidocr-onnxruntime
+opencv-python-headless
 Pillow
 numpy
