@@ -203,7 +203,8 @@ def generate_quiz(n=5):
     return quiz
 
 st.sidebar.title("📚 SmartPDF Tutor ")
-uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True)
+uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True, key=f"up{st.session_state.get('up_key',0)}")
+if st.sidebar.button("🗑️ Delete File"): st.session_state.up_key=st.session_state.get('up_key',0)+1; st.session_state.chunks=[]; st.session_state.file_names=[]; st.session_state.chat=[]; st.session_state.quiz=[]; st.session_state.summary=[]; st.session_state.important={}; st.rerun()
 
 if uploaded_files:
     names = [f.name for f in uploaded_files]
