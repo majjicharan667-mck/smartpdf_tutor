@@ -2,6 +2,7 @@ import streamlit as st
 import random
 import re
 import io
+import hashlib
 from collections import Counter
 from PyPDF2 import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -16,8 +17,9 @@ defaults = {
     "chunks": [], "file_names": [], "chat": [], "quiz": [], "viva": [],
     "quiz_submitted": False, "questions_asked": 0,
     "quizzes_taken": 0, "total_score": 0, "total_questions": 0,
-    "score_history": [], "summary": [], "important": {},
-    "pdfs": {}, "current_pdf": None, "deleted_names": [], "up_key": 0,
+    "score_history": [], "summary": [], "important": {}, "file_hash": "",
+    "pdfs": {}, "current_pdf": None, "deleted_hashes": [],
+    "warned_duplicates": [], "up_key": 0,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -299,13 +301,13 @@ def generate_quiz(n=5):
 
 KEYS = ["chunks", "file_names", "chat", "quiz", "viva", "quiz_submitted",
         "questions_asked", "quizzes_taken", "total_score",
-        "total_questions", "score_history", "summary", "important"]
+        "total_questions", "score_history", "summary", "important", "file_hash"]
 
-def new_pdf_data(name, chunks):
+def new_pdf_data(name, chunks, file_hash=""):
     return {"chunks": chunks, "file_names": [name], "chat": [], "quiz": [], "viva": [],
             "quiz_submitted": False, "questions_asked": 0, "quizzes_taken": 0,
             "total_score": 0, "total_questions": 0, "score_history": [],
-            "summary": [], "important": {}}
+            "summary": [], "important": {}, "file_hash": file_hash}
 
 def save_current():
     n = st.session_state.current_pdf
@@ -328,15 +330,32 @@ st.sidebar.title("📚 SmartPDF Tutor ")
 uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True, key=f"up{st.session_state.up_key}")
 
 if uploaded_files:
-    names = [f.name for f in uploaded_files]
-    st.session_state.deleted_names = [d for d in st.session_state.deleted_names if d in names]
-    for f in uploaded_files:
-        if f.name not in st.session_state.pdfs and f.name not in st.session_state.deleted_names:
-            c = extract_pdf(f)
-            st.session_state.pdfs[f.name] = new_pdf_data(f.name, c)
-            st.sidebar.success(f"{f.name}: {len(c)} sections found.")
+    file_info = [(f, hashlib.md5(f.getvalue()).hexdigest()) for f in uploaded_files]
+    uploaded_hashes = {h for _, h in file_info}
+    st.session_state.deleted_hashes = [h for h in st.session_state.deleted_hashes if h in uploaded_hashes]
+    for f, h in file_info:
+        if h in st.session_state.deleted_hashes:
+            continue
+        existing = [name for name, data in st.session_state.pdfs.items() if data.get("file_hash") == h]
+        if existing:
+            warn_key = f"{f.name}|{h}"
+            if f.name != existing[0] and warn_key not in st.session_state.warned_duplicates:
+                st.session_state.warned_duplicates.append(warn_key)
+                st.sidebar.warning(f"{f.name} already uploaded as {existing[0]}. Duplicate skipped.")
+            continue
+        name = f.name
+        if name in st.session_state.pdfs:
+            stem_name = name[:-4] if name.lower().endswith(".pdf") else name
+            count = 2
+            while f"{stem_name} ({count}).pdf" in st.session_state.pdfs:
+                count += 1
+            name = f"{stem_name} ({count}).pdf"
+        f.seek(0)
+        c = extract_pdf(f)
+        st.session_state.pdfs[name] = new_pdf_data(name, c, h)
+        st.sidebar.success(f"{name}: {len(c)} sections found.")
     for n in list(st.session_state.pdfs):
-        if n not in names:
+        if st.session_state.pdfs[n].get("file_hash") not in uploaded_hashes:
             del st.session_state.pdfs[n]
     if st.session_state.pdfs and st.session_state.current_pdf not in st.session_state.pdfs:
         load_pdf(list(st.session_state.pdfs)[0])
@@ -350,19 +369,21 @@ if st.session_state.pdfs:
         load_pdf(sel)
         st.rerun()
     if st.sidebar.button("🗑️ Delete This PDF"):
-        st.session_state.deleted_names.append(st.session_state.current_pdf)
+        st.session_state.deleted_hashes.append(st.session_state.file_hash)
         del st.session_state.pdfs[st.session_state.current_pdf]
         st.session_state.current_pdf = None
         if st.session_state.pdfs:
             load_pdf(list(st.session_state.pdfs)[0])
         else:
-            st.session_state.deleted_names = []
+            st.session_state.deleted_hashes = []
+            st.session_state.warned_duplicates = []
             st.session_state.up_key += 1
             clear_current()
         st.rerun()
     if st.sidebar.button("🗑️ Delete All Files"):
         st.session_state.pdfs = {}
-        st.session_state.deleted_names = []
+        st.session_state.deleted_hashes = []
+        st.session_state.warned_duplicates = []
         st.session_state.up_key += 1
         clear_current()
         st.rerun()
@@ -421,7 +442,7 @@ elif page == "📝 Quiz & Tests":
             with st.form("quiz_form"):
                 answers = []
                 for i, q in enumerate(st.session_state.quiz):
-                    st.write(f"**Q{i+1}.** {q['question']}")
+                    st.write(f"**Q{i+1}..** {q['question']}")
                     answers.append(st.radio("Select answer", q["options"], key=f"{st.session_state.current_pdf}_q_{i}"))
                 submitted = st.form_submit_button("Submit Test")
             if submitted and not st.session_state.quiz_submitted:
