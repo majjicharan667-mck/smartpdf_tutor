@@ -9,7 +9,7 @@ st.set_page_config(page_title="SmartPDF Tutor", page_icon="📚", layout="wide")
 
 # ---------- Session State ----------
 defaults = {
-    "chunks": [],          # each: {"text":, "page":, "source":}
+    "chunks": [],
     "file_names": [],
     "chat": [],
     "quiz": [],
@@ -85,7 +85,7 @@ def generate_quiz(n=5):
     return quiz
 
 # ---------- Sidebar: Upload + Menu ----------
-st.sidebar.title("📚 SmartPDF Tutor 2.0")
+st.sidebar.title("📚 SmartPDF Tutor")
 uploaded_files = st.sidebar.file_uploader(
     "Upload PDF Documents", type="pdf", accept_multiple_files=True
 )
@@ -203,11 +203,10 @@ else:
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
-        
         if st.button("Generate Summary"):
             st.write("### Document Summary")
             for c in st.session_state.chunks[:5]:
-                short = ". ".join(c["text"].split(".")[:2]) + "."
+                short = ". ".join(c["text"].split(".")[:4]) + "."
                 st.write(f"- {short}")
                 st.caption(f"{c['source']} - Page {c['page']}")
 
