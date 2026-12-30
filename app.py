@@ -313,7 +313,8 @@ elif page == "📄 Summary & Important Questions":
 
 else:
     st.title("🎤 Viva Questions")
-    st.write("Practice these questions for your viva. Click Show Answer to check.")
+
+    
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
@@ -325,4 +326,4 @@ else:
             for i, q in enumerate(questions[:10], 1):
                 st.write(f"**Q{i}.** {q}")
                 with st.expander("Show Answer"):
-                    st.markdown(make_answer(q))
+                    st.markdown(make_answer(q)[:350])
