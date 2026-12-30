@@ -10,7 +10,7 @@ import fitz
 from PIL import Image
 import numpy as np
 
-st.set_page_config(page_title="SmartPDF Tutor 3.0", page_icon="📚", layout="wide")
+st.set_page_config(page_title="SmartPDF Tutor", page_icon="📚", layout="wide")
 
 defaults = {
     "chunks": [], "file_names": [], "chat": [], "quiz": [],
