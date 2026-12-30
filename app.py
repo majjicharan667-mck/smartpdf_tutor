@@ -49,7 +49,7 @@ def extract_pdf(file):
     for pno, page in enumerate(doc, 1):
         text = clean(page.get_text())
         if len(text) < 50:
-            st.info(f"Handwritten / scanned page {pno} OCR chestunna...")
+            #st.info(f"Handwritten / scanned page {pno} OCR chestunna...")
             pix = page.get_pixmap(dpi=200)
             img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
             result, _ = get_ocr()(np.array(img))
