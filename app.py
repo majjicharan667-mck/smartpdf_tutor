@@ -134,7 +134,7 @@ if page == "🎓 Student Dashboard":
     if st.session_state.score_history:
         st.bar_chart({"Score %": st.session_state.score_history})
     else:
-        st.write("Inka quiz rayaledu. Quiz & Tests ki velli first test rayi bro.")
+        st.info("No quiz attempted yet. Go to Quiz & Tests to take your first test.")
 
 # ---------- Chatbot ----------
 elif page == "🤖 AI Chatbot":
