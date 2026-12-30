@@ -1,6 +1,4 @@
-Vachindi bro 🔥 Nenu nee old code lone `make_important` fix chesa, migatha code motham same.
 
-VS Code lo *Ctrl + A* kotti motham select chey, delete chey, ee total code paste chesi *Ctrl + S* kotu bro.
 import streamlit as st
 import random
 import re
@@ -310,4 +308,4 @@ else:
                     st.write(f"**Q{i}.** {q}")
             else:
                 st.info(f"No {marks} questions found in this PDF.")
-Paste chesaka red lines emaina vachaya bro?
+
