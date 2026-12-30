@@ -160,7 +160,7 @@ def generate_quiz(n=5):
         quiz.append({"question": s.replace(answer, "______", 1), "options": options, "answer": answer})
     return quiz
 
-st.sidebar.title("📚 SmartPDF Tutor 3.0")
+st.sidebar.title("📚 SmartPDF Tutor ")
 uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True)
 
 if uploaded_files:
