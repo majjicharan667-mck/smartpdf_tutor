@@ -17,7 +17,7 @@ defaults = {
     "quiz_submitted": False, "questions_asked": 0,
     "quizzes_taken": 0, "total_score": 0, "total_questions": 0,
     "score_history": [], "summary": [], "important": {},
-    "pdfs": {}, "current_pdf": None, "deleted_names": [],
+    "pdfs": {}, "current_pdf": None, "deleted_names": [], "up_key": 0,
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -67,13 +67,33 @@ def get_sentences():
                 sentences.append((s, c["page"], c["source"]))
     return sentences
 
+def expand_query(query):
+    q = query.lower()
+    extra = []
+    synonyms = {
+        "define": "definition means called known as",
+        "what is": "definition means called known as",
+        "types": "types kinds classification categories",
+        "advantages": "advantages benefits merits uses",
+        "disadvantages": "disadvantages limitations drawbacks",
+        "difference": "difference compare whereas while",
+        "function": "function role purpose works",
+        "process": "process steps procedure working",
+        "example": "example for instance such as",
+        "important": "important main key",
+    }
+    for word, syn in synonyms.items():
+        if word in q:
+            extra.append(syn)
+    return query + " " + " ".join(extra)
+
 def retrieve(query, top_k=3):
     chunks = st.session_state.chunks
     if not chunks:
         return []
     texts = [c["text"] for c in chunks]
     vectorizer = TfidfVectorizer(stop_words="english")
-    vectors = vectorizer.fit_transform(texts + [query])
+    vectors = vectorizer.fit_transform(texts + [expand_query(query)])
     scores = cosine_similarity(vectors[-1], vectors[:-1])[0]
     ranked = sorted(range(len(chunks)), key=lambda i: scores[i], reverse=True)
     return [(chunks[i], float(scores[i])) for i in ranked[:top_k] if scores[i] > 0.03]
@@ -83,27 +103,92 @@ def key_terms(text, n=5):
     words = [w for w in words if len(w) > 6 and w.isalpha()]
     return [w.title() for w, _ in Counter(words).most_common(n)]
 
+def stem(word):
+    w = re.sub(r"[^a-z]", "", word.lower())
+    for suf in ["ing", "edly", "ed", "es", "s"]:
+        if len(w) > 5 and w.endswith(suf):
+            return w[:-len(suf)]
+    return w
+
 def make_answer(question):
-    results = retrieve(question, 3)
+    q = clean(question).lower().strip(" .!?")
+    if q in ["hi", "hello", "hey", "hii"]:
+        return "Hello! Ask me any question from your PDF, or type **summary** or **important questions**."
+    if q in ["thanks", "thank you", "ok", "okay"]:
+        return "You are welcome! Ask another question from your PDF."
+    if "summary" in q or "summarize" in q:
+        pts = make_summary(5)
+        if pts:
+            return "### Summary\n" + "\n".join([f"- {s}" for _, s, _, _ in pts])
+    if "important question" in q or "first question" in q or "exam question" in q:
+        imp = make_important()
+        qs = imp["2 Marks"] + imp["5 Marks"]
+        if qs:
+            return "### Important Questions\n" + "\n".join([f"{i}. {x}" for i, x in enumerate(qs, 1)])
+    if "viva" in q:
+        imp = make_important()
+        qs = imp["2 Marks"][:5]
+        if qs:
+            return "### Viva Questions\n" + "\n".join([f"{i}. {x}" for i, x in enumerate(qs, 1)])
+
+    results = retrieve(question, 4)
     if not results:
-        return "Sorry, I could not find relevant information in the uploaded PDF. Please try asking in a different way."
-    points, seen = [], set()
-    qwords = set(question.lower().split())
-    for chunk, _ in results:
+        return "Sorry, I could not find relevant information in the uploaded PDF. Please try asking with the topic name from your PDF."
+
+    stop = {"what", "is", "the", "a", "an", "explain", "define", "describe", "about", "in", "of", "and", "or", "to", "me", "give", "tell"}
+    qwords = {stem(w) for w in question.split() if stem(w) not in stop and len(stem(w)) > 2}
+    bad = ["copyright", "http", "www", "isbn", "doi", "references"]
+    points = []
+    for chunk, cscore in results:
         for s in re.split(r"(?<=[.!?])\s+", chunk["text"]):
             s = clean(s)
-            if len(s.split()) > 7 and s.lower() not in seen:
-                score = len(qwords.intersection(s.lower().split()))
-                points.append((score, s))
-                seen.add(s.lower())
+            words = s.split()
+            if not (7 < len(words) < 45):
+                continue
+            if any(b in s.lower() for b in bad) or sum(c.isdigit() for c in s) > 6:
+                continue
+            swords = {stem(w) for w in words}
+            score = len(qwords & swords) * 2 + cscore
+            if any(p in s.lower() for p in ["is called", "is known as", "refers to", "is defined as", "means"]):
+                score += 2
+            points.append((score, s, chunk["page"], chunk["source"]))
+
     points.sort(reverse=True)
-    selected = [s for _, s in points[:5]]
-    best = results[0][0]
-    terms = key_terms(" ".join(selected))
-    answer = "### Answer\n" + "\n".join([f"- {s}" for s in selected])
+    selected, chosen_words = [], []
+    for score, s, page_no, source in points:
+        swords = {stem(w) for w in s.split()}
+        duplicate = False
+        for old in chosen_words:
+            if swords and len(swords & old) / len(swords | old) > 0.55:
+                duplicate = True
+                break
+        if not duplicate:
+            selected.append((s, page_no, source))
+            chosen_words.append(swords)
+        if len(selected) >= 4:
+            break
+
+    if not selected:
+        return "Sorry, I could not find a clear answer in the uploaded PDF. Please try asking in a different way."
+
+    if "type" in q:
+        heading = "Types"
+    elif "advantage" in q:
+        heading = "Advantages"
+    elif "disadvantage" in q:
+        heading = "Disadvantages"
+    elif "difference" in q:
+        heading = "Difference"
+    elif q.startswith("what is") or "define" in q:
+        heading = "Definition"
+    else:
+        heading = "Answer"
+
+    answer = f"### {heading}\n" + "\n".join([f"- {s}" for s, _, _ in selected])
+    terms = key_terms(" ".join([s for s, _, _ in selected]))
     if terms:
         answer += "\n\n**Key Terms:** " + ", ".join(terms)
-    answer += f"\n\n📌 **Source:** {best['source']}, Page {best['page']}"
+    answer += f"\n\n📌 **Source:** {selected[0][2]}, Page {selected[0][1]}"
     return answer
 
 def make_summary(n=10):
@@ -183,8 +268,9 @@ def generate_quiz(n=5):
     for s in sentences:
         all_words += [w.strip(".,;:()") for w in s.split() if len(w.strip(".,;:()")) > 6]
     all_words = list(dict.fromkeys(all_words))
-    if len(sentences) < n or len(all_words) < 10:
+    if len(sentences) < 1 or len(all_words) < 10:
         return []
+    n = min(n, len(sentences))
     quiz = []
     for s in random.sample(sentences, n):
         long_words = [w.strip(".,;:()") for w in s.split() if len(w.strip(".,;:()")) > 6]
@@ -225,7 +311,7 @@ def clear_current():
     st.session_state.file_names = []
 
 st.sidebar.title("📚 SmartPDF Tutor ")
-uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True)
+uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True, key=f"up{st.session_state.up_key}")
 
 if uploaded_files:
     names = [f.name for f in uploaded_files]
@@ -256,11 +342,14 @@ if st.session_state.pdfs:
         if st.session_state.pdfs:
             load_pdf(list(st.session_state.pdfs)[0])
         else:
+            st.session_state.deleted_names = []
+            st.session_state.up_key += 1
             clear_current()
         st.rerun()
     if st.sidebar.button("🗑️ Delete All Files"):
-        st.session_state.deleted_names += list(st.session_state.pdfs)
         st.session_state.pdfs = {}
+        st.session_state.deleted_names = []
+        st.session_state.up_key += 1
         clear_current()
         st.rerun()
 
@@ -307,11 +396,13 @@ elif page == "📝 Quiz & Tests":
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
-        n = st.selectbox("How many questions do you want?", [5, 10, 15])
+        n = st.number_input("How many questions do you want?", min_value=1, max_value=100, value=5, step=1)
         if st.button("Generate Test"):
-            st.session_state.quiz = generate_quiz(n)
+            st.session_state.quiz = generate_quiz(int(n))
             st.session_state.quiz_submitted = False
             save_current()
+            if len(st.session_state.quiz) < n:
+                st.warning(f"Only {len(st.session_state.quiz)} questions could be generated from this PDF.")
         if st.session_state.quiz:
             with st.form("quiz_form"):
                 answers = []
