@@ -1,64 +1,45 @@
 import streamlit as st
 import random
 import re
+import io
+import numpy as np
+import fitz
+from PIL import Image
 from PyPDF2 import PdfReader
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.metrics.pairwise import cosine_similarity
 
 st.set_page_config(page_title="SmartPDF Tutor", page_icon="📚", layout="wide")
 
-# ---------- Custom UI Design ----------
 st.markdown("""
 <style>
 .stApp { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; }
 section[data-testid="stSidebar"] { background: linear-gradient(180deg, #7c3aed, #2563eb); }
 section[data-testid="stSidebar"] * { color: white !important; }
 h1, h2, h3 { color: white !important; }
-div[data-testid="stMetric"] {
-    background: linear-gradient(135deg, #7c3aed, #ec4899);
-    padding: 20px; border-radius: 16px;
-    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
-}
+div[data-testid="stMetric"] { background: linear-gradient(135deg, #7c3aed, #ec4899); padding: 20px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.3); }
 div[data-testid="stMetric"] * { color: white !important; }
-.stButton > button {
-    background: linear-gradient(90deg, #7c3aed, #ec4899);
-    color: white; border: none; border-radius: 12px;
-    padding: 10px 24px; font-weight: bold; width: 100%;
-}
-.stButton > button:hover { transform: scale(1.02); color: white; }
-.hero {
-    background: linear-gradient(90deg, #7c3aed, #2563eb, #ec4899);
-    padding: 28px; border-radius: 20px; text-align: center;
-    margin-bottom: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
-}
+.stButton > button { background: linear-gradient(90deg, #7c3aed, #ec4899); color: white; border: none; border-radius: 12px; padding: 10px 24px; font-weight: bold; width: 100%; }
+.hero { background: linear-gradient(90deg, #7c3aed, #2563eb, #ec4899); padding: 28px; border-radius: 20px; text-align: center; margin-bottom: 24px; }
 .hero h1 { margin: 0; font-size: 42px; }
-.hero p { margin: 6px 0 0 0; font-size: 17px; opacity: 0.95; }
-.card {
-    background: rgba(255,255,255,0.08); padding: 20px;
-    border-radius: 16px; border: 1px solid rgba(255,255,255,0.15);
-    margin-bottom: 14px;
-}
+.hero p { margin: 6px 0 0 0; font-size: 17px; }
+.card { background: rgba(255,255,255,0.08); padding: 20px; border-radius: 16px; border: 1px solid rgba(255,255,255,0.15); margin-bottom: 14px; }
 </style>
 """, unsafe_allow_html=True)
 
-# ---------- Session State ----------
-defaults = {
-    "chunks": [], "file_names": [], "chat": [], "quiz": [],
-    "quiz_submitted": False, "questions_asked": 0, "quizzes_taken": 0,
-    "total_score": 0, "total_questions": 0, "score_history": [],
-}
+defaults = {"chunks": [], "file_names": [], "chat": [], "quiz": [], "quiz_submitted": False,
+            "questions_asked": 0, "quizzes_taken": 0, "total_score": 0,
+            "total_questions": 0, "score_history": []}
 for k, v in defaults.items():
     if k not in st.session_state:
         st.session_state[k] = v
 
-# ---------- Helpers ----------
 def clean(text):
     return re.sub(r"\s+", " ", text or "").strip()
 
 def make_chunks(text, source, page, size=120, overlap=20):
     words = clean(text).split()
-    out = []
-    step = max(size - overlap, 1)
+    out, step = [], max(size - overlap, 1)
     for i in range(0, len(words), step):
         part = " ".join(words[i:i + size])
         if len(part.split()) > 20:
@@ -66,6 +47,21 @@ def make_chunks(text, source, page, size=120, overlap=20):
         if i + size >= len(words):
             break
     return out
+
+@st.cache_resource
+def load_ocr():
+    from rapidocr_onnxruntime import RapidOCR
+    return RapidOCR()
+
+def ocr_page(pdf_bytes, page_index):
+    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
+    page = doc[page_index]
+    pix = page.get_pixmap(dpi=150)
+    img = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGB")
+    result, _ = load_ocr()(np.array(img))
+    if not result:
+        return ""
+    return " ".join([r[1] for r in result])
 
 def retrieve(query, top_k=3):
     chunks = st.session_state.chunks
@@ -110,7 +106,6 @@ def generate_quiz(n=5):
 def hero(title, subtitle):
     st.markdown(f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p></div>', unsafe_allow_html=True)
 
-# ---------- Sidebar ----------
 st.sidebar.title("📚 SmartPDF Tutor")
 st.sidebar.write("Your AI Study Assistant")
 st.sidebar.markdown("---")
@@ -121,14 +116,25 @@ if uploaded_files:
     if names != st.session_state.file_names:
         all_chunks = []
         for f in uploaded_files:
-            reader = PdfReader(f)
+            pdf_bytes = f.getvalue()
+            reader = PdfReader(io.BytesIO(pdf_bytes))
+            progress = st.sidebar.progress(0, text=f"Reading {f.name}...")
             for pno, page in enumerate(reader.pages, 1):
-                all_chunks += make_chunks(page.extract_text(), f.name, pno)
+                text = page.extract_text() or ""
+                if len(clean(text).split()) < 20:
+                    progress.progress(pno / len(reader.pages), text=f"✍️ Handwritten page {pno} OCR chestunna...")
+                    text = ocr_page(pdf_bytes, pno - 1)
+                all_chunks += make_chunks(text, f.name, pno)
+                progress.progress(pno / len(reader.pages))
+            progress.empty()
         st.session_state.chunks = all_chunks
         st.session_state.file_names = names
         st.session_state.chat = []
         st.session_state.quiz = []
-        st.sidebar.success(f"✅ {len(names)} PDF(s) processed. {len(all_chunks)} sections found.")
+        if all_chunks:
+            st.sidebar.success(f"✅ {len(names)} PDF(s) processed. {len(all_chunks)} sections found.")
+        else:
+            st.sidebar.error("❌ Text dorakaledu. PDF clear ga undha chudu.")
 
 if st.session_state.file_names:
     st.sidebar.markdown("### 📁 Uploaded Files")
@@ -139,7 +145,6 @@ st.sidebar.markdown("---")
 page = st.sidebar.radio("🧭 Menu", ["🎓 Student Dashboard", "🤖 AI Chatbot", "📝 Quiz & Tests", "📄 Summary & Important Questions"])
 has_doc = len(st.session_state.chunks) > 0
 
-# ---------- Dashboard ----------
 if page == "🎓 Student Dashboard":
     hero("🎓 Student Dashboard", "Upload a PDF, ask questions, take quizzes and track your progress")
     if not has_doc:
@@ -161,7 +166,6 @@ if page == "🎓 Student Dashboard":
     f2.markdown('<div class="card"><h3>📝 Smart Quiz</h3><p>Auto-generated tests from your document.</p></div>', unsafe_allow_html=True)
     f3.markdown('<div class="card"><h3>📄 Summary</h3><p>Quick summary and important exam questions.</p></div>', unsafe_allow_html=True)
 
-# ---------- Chatbot ----------
 elif page == "🤖 AI Chatbot":
     hero("🤖 AI Chatbot", "Ask any question about your PDF")
     if not has_doc:
@@ -183,7 +187,6 @@ elif page == "🤖 AI Chatbot":
             st.session_state.questions_asked += 1
             st.rerun()
 
-# ---------- Quiz ----------
 elif page == "📝 Quiz & Tests":
     hero("📝 Quiz & Tests", "Test yourself with auto-generated questions")
     if not has_doc:
@@ -214,7 +217,6 @@ elif page == "📝 Quiz & Tests":
                 for i, (a, q) in enumerate(zip(answers, st.session_state.quiz), 1):
                     st.write(f"✅ Q{i} correct" if a == q["answer"] else f"❌ Q{i} wrong. Correct answer: **{q['answer']}**")
 
-# ---------- Summary ----------
 else:
     hero("📄 Summary & Important Questions", "Revise faster before your exam")
     if not has_doc:
