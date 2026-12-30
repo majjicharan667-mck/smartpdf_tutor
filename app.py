@@ -7,18 +7,45 @@ from sklearn.metrics.pairwise import cosine_similarity
 
 st.set_page_config(page_title="SmartPDF Tutor", page_icon="📚", layout="wide")
 
+# ---------- Custom UI Design ----------
+st.markdown("""
+<style>
+.stApp { background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%); color: white; }
+section[data-testid="stSidebar"] { background: linear-gradient(180deg, #7c3aed, #2563eb); }
+section[data-testid="stSidebar"] * { color: white !important; }
+h1, h2, h3 { color: white !important; }
+div[data-testid="stMetric"] {
+    background: linear-gradient(135deg, #7c3aed, #ec4899);
+    padding: 20px; border-radius: 16px;
+    box-shadow: 0 8px 20px rgba(0,0,0,0.3);
+}
+div[data-testid="stMetric"] * { color: white !important; }
+.stButton > button {
+    background: linear-gradient(90deg, #7c3aed, #ec4899);
+    color: white; border: none; border-radius: 12px;
+    padding: 10px 24px; font-weight: bold; width: 100%;
+}
+.stButton > button:hover { transform: scale(1.02); color: white; }
+.hero {
+    background: linear-gradient(90deg, #7c3aed, #2563eb, #ec4899);
+    padding: 28px; border-radius: 20px; text-align: center;
+    margin-bottom: 24px; box-shadow: 0 10px 30px rgba(0,0,0,0.35);
+}
+.hero h1 { margin: 0; font-size: 42px; }
+.hero p { margin: 6px 0 0 0; font-size: 17px; opacity: 0.95; }
+.card {
+    background: rgba(255,255,255,0.08); padding: 20px;
+    border-radius: 16px; border: 1px solid rgba(255,255,255,0.15);
+    margin-bottom: 14px;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # ---------- Session State ----------
 defaults = {
-    "chunks": [],
-    "file_names": [],
-    "chat": [],
-    "quiz": [],
-    "quiz_submitted": False,
-    "questions_asked": 0,
-    "quizzes_taken": 0,
-    "total_score": 0,
-    "total_questions": 0,
-    "score_history": [],
+    "chunks": [], "file_names": [], "chat": [], "quiz": [],
+    "quiz_submitted": False, "questions_asked": 0, "quizzes_taken": 0,
+    "total_score": 0, "total_questions": 0, "score_history": [],
 }
 for k, v in defaults.items():
     if k not in st.session_state:
@@ -77,18 +104,17 @@ def generate_quiz(n=5):
         wrong = random.sample([w for w in all_words if w.lower() != answer.lower()], 3)
         options = wrong + [answer]
         random.shuffle(options)
-        quiz.append({
-            "question": s.replace(answer, "______", 1),
-            "options": options,
-            "answer": answer,
-        })
+        quiz.append({"question": s.replace(answer, "______", 1), "options": options, "answer": answer})
     return quiz
 
-# ---------- Sidebar: Upload + Menu ----------
+def hero(title, subtitle):
+    st.markdown(f'<div class="hero"><h1>{title}</h1><p>{subtitle}</p></div>', unsafe_allow_html=True)
+
+# ---------- Sidebar ----------
 st.sidebar.title("📚 SmartPDF Tutor")
-uploaded_files = st.sidebar.file_uploader(
-    "Upload PDF Documents", type="pdf", accept_multiple_files=True
-)
+st.sidebar.write("Your AI Study Assistant")
+st.sidebar.markdown("---")
+uploaded_files = st.sidebar.file_uploader("📤 Upload PDF Documents", type="pdf", accept_multiple_files=True)
 
 if uploaded_files:
     names = [f.name for f in uploaded_files]
@@ -102,86 +128,80 @@ if uploaded_files:
         st.session_state.file_names = names
         st.session_state.chat = []
         st.session_state.quiz = []
-        st.sidebar.success(f"{len(names)} PDF(s) processed. {len(all_chunks)} sections found.")
+        st.sidebar.success(f"✅ {len(names)} PDF(s) processed. {len(all_chunks)} sections found.")
 
 if st.session_state.file_names:
-    st.sidebar.write("**Uploaded:**")
+    st.sidebar.markdown("### 📁 Uploaded Files")
     for n in st.session_state.file_names:
-        st.sidebar.write(f"- {n}")
+        st.sidebar.write(f"📄 {n}")
 
-page = st.sidebar.radio(
-    "Menu",
-    ["🎓 Student Dashboard", "🤖 AI Chatbot", "📝 Quiz & Tests", "📄 Summary & Important Questions"],
-)
-
+st.sidebar.markdown("---")
+page = st.sidebar.radio("🧭 Menu", ["🎓 Student Dashboard", "🤖 AI Chatbot", "📝 Quiz & Tests", "📄 Summary & Important Questions"])
 has_doc = len(st.session_state.chunks) > 0
 
 # ---------- Dashboard ----------
 if page == "🎓 Student Dashboard":
-    st.title("🎓 Student Dashboard")
+    hero("🎓 Student Dashboard", "Upload a PDF, ask questions, take quizzes and track your progress")
     if not has_doc:
-        st.info("Please upload a PDF from the left sidebar to get started. The dashboard, chatbot, and quiz will then be available.")
+        st.info("👈 Please upload a PDF from the left sidebar to get started.")
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("PDFs Uploaded", len(st.session_state.file_names))
-    c2.metric("Knowledge Sections", len(st.session_state.chunks))
-    c3.metric("Questions Asked", st.session_state.questions_asked)
-    avg = 0
-    if st.session_state.total_questions:
-        avg = round(st.session_state.total_score / st.session_state.total_questions * 100)
-    c4.metric("Average Quiz Score", f"{avg}%")
-
-    st.write("### Your Progress")
+    c1.metric("📄 PDFs Uploaded", len(st.session_state.file_names))
+    c2.metric("🧠 Knowledge Sections", len(st.session_state.chunks))
+    c3.metric("💬 Questions Asked", st.session_state.questions_asked)
+    avg = round(st.session_state.total_score / st.session_state.total_questions * 100) if st.session_state.total_questions else 0
+    c4.metric("🏆 Average Quiz Score", f"{avg}%")
+    st.markdown("### 📈 Your Progress")
     if st.session_state.score_history:
         st.bar_chart({"Score %": st.session_state.score_history})
     else:
         st.info("No quiz attempted yet. Go to Quiz & Tests to take your first test.")
+    st.markdown("### ✨ Features")
+    f1, f2, f3 = st.columns(3)
+    f1.markdown('<div class="card"><h3>🤖 AI Chatbot</h3><p>Ask anything from your PDF with source page number.</p></div>', unsafe_allow_html=True)
+    f2.markdown('<div class="card"><h3>📝 Smart Quiz</h3><p>Auto-generated tests from your document.</p></div>', unsafe_allow_html=True)
+    f3.markdown('<div class="card"><h3>📄 Summary</h3><p>Quick summary and important exam questions.</p></div>', unsafe_allow_html=True)
 
 # ---------- Chatbot ----------
 elif page == "🤖 AI Chatbot":
-    st.title("🤖 AI Chatbot")
-    st.write("Ask any question about your PDF. The answer will be provided along with the source page number.")
+    hero("🤖 AI Chatbot", "Ask any question about your PDF")
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
         for msg in st.session_state.chat:
             with st.chat_message(msg["role"]):
                 st.write(msg["content"])
-
-        question = st.chat_input("Ask a question from your PDF...")
+        question = st.chat_input("💬 Ask a question from your PDF...")
         if question:
             st.session_state.chat.append({"role": "user", "content": question})
             results = retrieve(question, top_k=3)
             if results:
                 best, score = results[0]
-                answer = best["text"]
-                answer += f"\n\n📌 Source: {best['source']}, Page {best['page']}"
+                answer = best["text"] + f"\n\n📌 Source: {best['source']}, Page {best['page']}"
             else:
-                answer = "Sorry, I could not find relevant information in the uploaded PDF. Please try asking the question in a different way."
+                answer = "Sorry, I could not find relevant information in the uploaded PDF. Please try asking in a different way."
             st.session_state.chat.append({"role": "assistant", "content": answer})
             st.session_state.questions_asked += 1
             st.rerun()
 
 # ---------- Quiz ----------
 elif page == "📝 Quiz & Tests":
-    st.title("📝 Quiz & Tests")
+    hero("📝 Quiz & Tests", "Test yourself with auto-generated questions")
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
         n = st.selectbox("How many questions do you want?", [5, 10, 15])
-        if st.button("Generate Test"):
+        if st.button("🚀 Generate Test"):
             st.session_state.quiz = generate_quiz(n)
             st.session_state.quiz_submitted = False
             if not st.session_state.quiz:
                 st.warning("There is not enough content in the PDF to generate a quiz.")
-
         if st.session_state.quiz:
             with st.form("quiz_form"):
                 answers = []
                 for i, q in enumerate(st.session_state.quiz):
-                    st.write(f"**Q{i+1}.** {q['question']}")
+                    st.markdown(f'<div class="card"><b>Q{i+1}.</b> {q["question"]}</div>', unsafe_allow_html=True)
                     answers.append(st.radio("Select answer", q["options"], key=f"q_{i}"))
-                submitted = st.form_submit_button("Submit Test")
-
+                submitted = st.form_submit_button("✅ Submit Test")
             if submitted and not st.session_state.quiz_submitted:
                 score = sum(1 for a, q in zip(answers, st.session_state.quiz) if a == q["answer"])
                 total = len(st.session_state.quiz)
@@ -192,34 +212,30 @@ elif page == "📝 Quiz & Tests":
                 st.session_state.score_history.append(round(score / total * 100))
                 st.success(f"🎉 Your Score: {score}/{total}")
                 for i, (a, q) in enumerate(zip(answers, st.session_state.quiz), 1):
-                    if a == q["answer"]:
-                        st.write(f"✅ Q{i} correct")
-                    else:
-                        st.write(f"❌ Q{i} wrong. Correct answer: **{q['answer']}**")
+                    st.write(f"✅ Q{i} correct" if a == q["answer"] else f"❌ Q{i} wrong. Correct answer: **{q['answer']}**")
 
 # ---------- Summary ----------
 else:
-    st.title("📄 Summary & Important Questions")
+    hero("📄 Summary & Important Questions", "Revise faster before your exam")
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
-        if st.button("Generate Summary"):
-            st.write("### Document Summary")
-            for c in st.session_state.chunks[:5]:
-                short = ". ".join(c["text"].split(".")[:4]) + "."
-                st.write(f"- {short}")
-                st.caption(f"{c['source']} - Page {c['page']}")
-
-        if st.button("Important Questions"):
-            st.write("### Important Questions")
-            keywords = ["define", "definition", "explain", "important", "advantage",
-                        "disadvantage", "difference", "types", "function", "process",
-                        "example", "called", "known as"]
-            scored = []
-            for s in get_sentences():
-                if 8 < len(s.split()) < 30:
-                    score = sum(2 for k in keywords if k in s.lower()) + len(s.split()) / 20
-                    scored.append((score, s))
-            scored.sort(reverse=True)
-            for i, (_, s) in enumerate(scored[:5], 1):
-                st.write(f"**Q{i}.** Explain: {s}")
+        col1, col2 = st.columns(2)
+        with col1:
+            if st.button("📄 Generate Summary"):
+                st.markdown("### Document Summary")
+                for c in st.session_state.chunks[:5]:
+                    short = ". ".join(c["text"].split(".")[:4]) + "."
+                    st.markdown(f'<div class="card">{short}<br><small>📌 {c["source"]} - Page {c["page"]}</small></div>', unsafe_allow_html=True)
+        with col2:
+            if st.button("❓ Important Questions"):
+                st.markdown("### Important Questions")
+                keywords = ["define", "definition", "explain", "important", "advantage", "disadvantage", "difference", "types", "function", "process", "example", "called", "known as"]
+                scored = []
+                for s in get_sentences():
+                    if 8 < len(s.split()) < 30:
+                        score = sum(2 for k in keywords if k in s.lower()) + len(s.split()) / 20
+                        scored.append((score, s))
+                scored.sort(reverse=True)
+                for i, (_, s) in enumerate(scored[:5], 1):
+                    st.markdown(f'<div class="card"><b>Q{i}.</b> Explain: {s}</div>', unsafe_allow_html=True)
