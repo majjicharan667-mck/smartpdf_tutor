@@ -1,5 +1,7 @@
 streamlit
 PyPDF2
-sentence-transformers
-numpy
 scikit-learn
+PyMuPDF
+rapidocr-onnxruntime
+Pillow
+numpy
