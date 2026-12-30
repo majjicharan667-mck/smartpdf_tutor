@@ -120,7 +120,7 @@ has_doc = len(st.session_state.chunks) > 0
 if page == "🎓 Student Dashboard":
     st.title("🎓 Student Dashboard")
     if not has_doc:
-        st.info("Mundhu left side nunchi PDF upload chey bro. Tarvatha dashboard, chatbot, quiz anni work avuthayi.")
+        st.info("Please upload a PDF from the left sidebar to get started. The dashboard, chatbot, and quiz will then be available.")
     c1, c2, c3, c4 = st.columns(4)
     c1.metric("PDFs Uploaded", len(st.session_state.file_names))
     c2.metric("Knowledge Sections", len(st.session_state.chunks))
@@ -139,9 +139,9 @@ if page == "🎓 Student Dashboard":
 # ---------- Chatbot ----------
 elif page == "🤖 AI Chatbot":
     st.title("🤖 AI Chatbot")
-    st.write("PDF gurinchi emaina adugu, answer tho patu page number source kuda isthundi.")
+    st.write("Ask any question about your PDF. The answer will be provided along with the source page number.")
     if not has_doc:
-        st.warning("Mundhu PDF upload chey bro.")
+        st.warning("Please upload a PDF first.")
     else:
         for msg in st.session_state.chat:
             with st.chat_message(msg["role"]):
@@ -156,7 +156,7 @@ elif page == "🤖 AI Chatbot":
                 answer = best["text"]
                 answer += f"\n\n📌 Source: {best['source']}, Page {best['page']}"
             else:
-                answer = "Sorry bro, ee question ki sambandham unna matter PDF lo dorakaledu. Vere vidhanga adigi chudu."
+                answer = "Sorry, I could not find relevant information in the uploaded PDF. Please try asking the question in a different way."
             st.session_state.chat.append({"role": "assistant", "content": answer})
             st.session_state.questions_asked += 1
             st.rerun()
@@ -165,14 +165,14 @@ elif page == "🤖 AI Chatbot":
 elif page == "📝 Quiz & Tests":
     st.title("📝 Quiz & Tests")
     if not has_doc:
-        st.warning("Mundhu PDF upload chey bro.")
+        st.warning("Please upload a PDF first.")
     else:
-        n = st.selectbox("Enni questions kavali?", [5, 10, 15])
+        n = st.selectbox("How many questions do you want?", [5, 10, 15])
         if st.button("Generate Test"):
             st.session_state.quiz = generate_quiz(n)
             st.session_state.quiz_submitted = False
             if not st.session_state.quiz:
-                st.warning("Quiz ki saripada content ledu bro.")
+                st.warning("There is not enough content in the PDF to generate a quiz.")
 
         if st.session_state.quiz:
             with st.form("quiz_form"):
@@ -201,7 +201,7 @@ elif page == "📝 Quiz & Tests":
 else:
     st.title("📄 Summary & Important Questions")
     if not has_doc:
-        st.warning("Mundhu PDF upload chey bro.")
+        st.warning("Please upload a PDF first.")
     else:
         if st.button("Generate Summary"):
             st.write("### Document Summary")
