@@ -222,7 +222,7 @@ if st.session_state.file_names:
     for n in st.session_state.file_names:
         st.sidebar.write(f"- {n}")
 
-page = st.sidebar.radio("Menu", ["🎓 Student Dashboard", "🤖 AI Chatbot", "📝 Quiz & Tests", "📄 Summary & Important Questions"])
+page = st.sidebar.radio("Menu", ["🎓 Student Dashboard", "🤖 AI Chatbot", "📝 Quiz & Tests", "📄 Summary & Important Questions", "🎤 Viva Questions"])
 has_doc = len(st.session_state.chunks) > 0
 
 if page == "🎓 Student Dashboard":
@@ -285,7 +285,7 @@ elif page == "📝 Quiz & Tests":
                 for i, (a, q) in enumerate(zip(answers, st.session_state.quiz), 1):
                     st.write(f"✅ Q{i} correct" if a == q["answer"] else f"❌ Q{i} wrong. Correct answer: **{q['answer']}**")
 
-else:
+elif page == "📄 Summary & Important Questions":
     st.title("📄 Summary & Important Questions")
     if not has_doc:
         st.warning("Please upload a PDF first.")
@@ -309,3 +309,20 @@ else:
             else:
                 st.info(f"No {marks} questions found in this PDF.")
 
+
+
+else:
+    st.title("🎤 Viva Questions")
+    st.write("Practice these questions for your viva. Click Show Answer to check.")
+    if not has_doc:
+        st.warning("Please upload a PDF first.")
+    else:
+        if st.button("Generate Viva Questions"):
+            imp = make_important()
+            questions = imp["2 Marks"] + imp["5 Marks"] + imp["10 Marks"]
+            if not questions:
+                questions = [f"Explain: {s}" for s, _, _ in get_sentences()[:10]]
+            for i, q in enumerate(questions[:10], 1):
+                st.write(f"**Q{i}.** {q}")
+                with st.expander("Show Answer"):
+                    st.markdown(make_answer(q))
