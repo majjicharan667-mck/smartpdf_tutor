@@ -203,10 +203,12 @@ else:
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
+        
         if st.button("Generate Summary"):
             st.write("### Document Summary")
             for c in st.session_state.chunks[:5]:
-                st.write(c["text"])
+                short = ". ".join(c["text"].split(".")[:2]) + "."
+                st.write(f"- {short}")
                 st.caption(f"{c['source']} - Page {c['page']}")
 
         if st.button("Important Questions"):
