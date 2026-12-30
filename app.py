@@ -262,6 +262,20 @@ def make_important():
         ten += [f"Explain {t} in detail." for t in topics[:5 - len(ten)]]
     return {"2 Marks": two[:5], "5 Marks": five[:5], "10 Marks": ten[:5]}
 
+def make_viva(n=10):
+    imp = make_important()
+    questions = imp["2 Marks"] + imp["5 Marks"] + imp["10 Marks"]
+    sentences = [s for s, _, _ in get_sentences()]
+    for term in key_terms(" ".join(sentences), 60):
+        q = f"What is {term}?"
+        if q.lower() not in [x.lower() for x in questions]:
+            questions.append(q)
+    for term in key_terms(" ".join(sentences), 60):
+        q = f"Explain {term} with an example."
+        if q.lower() not in [x.lower() for x in questions]:
+            questions.append(q)
+    return questions[:n]
+
 def generate_quiz(n=5):
     sentences = [s for s, _, _ in get_sentences()]
     all_words = []
@@ -454,12 +468,12 @@ else:
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
+        viva_n = st.number_input("How many viva questions do you want?", min_value=1, max_value=100, value=10, step=1)
         if st.button("Generate Viva Questions"):
-            imp = make_important()
-            questions = imp["2 Marks"] + imp["5 Marks"] + imp["10 Marks"]
-            if not questions:
-                questions = [f"Explain: {s}" for s, _, _ in get_sentences()[:10]]
-            for i, q in enumerate(questions[:10], 1):
+            questions = make_viva(int(viva_n))
+            if len(questions) < viva_n:
+                st.warning(f"Only {len(questions)} viva questions could be generated from this PDF.")
+            for i, q in enumerate(questions, 1):
                 st.write(f"**Q{i}.** {q}")
                 with st.expander("Show Answer"):
                     st.markdown(make_answer(q)[:350])
