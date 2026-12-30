@@ -13,7 +13,7 @@ import numpy as np
 st.set_page_config(page_title="SmartPDF Tutor ", page_icon="📚", layout="wide")
 
 defaults = {
-    "chunks": [], "file_names": [], "chat": [], "quiz": [],
+    "chunks": [], "file_names": [], "chat": [], "quiz": [], "viva": [],
     "quiz_submitted": False, "questions_asked": 0,
     "quizzes_taken": 0, "total_score": 0, "total_questions": 0,
     "score_history": [], "summary": [], "important": {},
@@ -297,12 +297,12 @@ def generate_quiz(n=5):
         quiz.append({"question": s.replace(answer, "______", 1), "options": options, "answer": answer})
     return quiz
 
-KEYS = ["chunks", "file_names", "chat", "quiz", "quiz_submitted",
+KEYS = ["chunks", "file_names", "chat", "quiz", "viva", "quiz_submitted",
         "questions_asked", "quizzes_taken", "total_score",
         "total_questions", "score_history", "summary", "important"]
 
 def new_pdf_data(name, chunks):
-    return {"chunks": chunks, "file_names": [name], "chat": [], "quiz": [],
+    return {"chunks": chunks, "file_names": [name], "chat": [], "quiz": [], "viva": [],
             "quiz_submitted": False, "questions_asked": 0, "quizzes_taken": 0,
             "total_score": 0, "total_questions": 0, "score_history": [],
             "summary": [], "important": {}}
@@ -316,7 +316,7 @@ def load_pdf(name):
     save_current()
     st.session_state.current_pdf = name
     for k in KEYS:
-        st.session_state[k] = st.session_state.pdfs[name][k]
+        st.session_state[k] = st.session_state.pdfs[name].get(k, new_pdf_data(name, [])[k])
 
 def clear_current():
     st.session_state.current_pdf = None
@@ -410,7 +410,7 @@ elif page == "📝 Quiz & Tests":
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
-        n = st.number_input("How many questions do you want?", min_value=1, max_value=100, value=5, step=1)
+        n = st.number_input("How many questions do you want?", min_value=1, max_value=100, value=5, step=1, key=f"quiz_n_{st.session_state.current_pdf}")
         if st.button("Generate Test"):
             st.session_state.quiz = generate_quiz(int(n))
             st.session_state.quiz_submitted = False
@@ -468,14 +468,15 @@ else:
     if not has_doc:
         st.warning("Please upload a PDF first.")
     else:
-        viva_n = st.number_input("How many viva questions do you want?", min_value=1, max_value=100, value=10, step=1)
+        viva_n = st.number_input("How many viva questions do you want?", min_value=1, max_value=100, value=10, step=1, key=f"viva_n_{st.session_state.current_pdf}")
         if st.button("Generate Viva Questions"):
-            questions = make_viva(int(viva_n))
-            if len(questions) < viva_n:
-                st.warning(f"Only {len(questions)} viva questions could be generated from this PDF.")
-            for i, q in enumerate(questions, 1):
-                st.write(f"**Q{i}.** {q}")
-                with st.expander("Show Answer"):
-                    st.markdown(make_answer(q)[:350])
+            st.session_state.viva = make_viva(int(viva_n))
+            save_current()
+            if len(st.session_state.viva) < viva_n:
+                st.warning(f"Only {len(st.session_state.viva)} viva questions could be generated from this PDF.")
+        for i, q in enumerate(st.session_state.viva, 1):
+            st.write(f"**Q{i}.** {q}")
+            with st.expander("Show Answer"):
+                st.markdown(make_answer(q)[:350])
 
 save_current()
