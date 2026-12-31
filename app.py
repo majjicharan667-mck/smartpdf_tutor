@@ -11,7 +11,7 @@ import fitz
 from PIL import Image
 import numpy as np
 
-st.set_page_config(page_title="SmartPDF Tutor ", page_icon="📚", layout="wide")
+st.set_page_config(page_title="Intelligent E-Learning Tutor ", page_icon="📚", layout="wide")
 
 defaults = {
     "chunks": [], "file_names": [], "chat": [], "quiz": [], "viva": [],
@@ -326,7 +326,9 @@ def clear_current():
         st.session_state[k] = v
     st.session_state.file_names = []
 
-st.sidebar.title("📚 SmartPDF Tutor ")
+st.sidebar.title("🎓 Intelligent E-Learning Tutor")
+st.sidebar.caption("with Knowledge Retrieval")
+st.sidebar.caption("📚 SmartPDF Tutor")
 uploaded_files = st.sidebar.file_uploader("Upload PDF Documents", type="pdf", accept_multiple_files=True, key=f"up{st.session_state.up_key}")
 
 if uploaded_files:
